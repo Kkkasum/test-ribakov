@@ -1,0 +1,50 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: withdrawals-postgres
+    environment:
+      POSTGRES_DB: withdrawals
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5434:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  migrations:
+    build:
+      context: .
+      dockerfile: Dockerfile_migrations
+    container_name: withdrawals-migrations
+    environment:
+      DATABASE_URL: "postgres://postgres:postgres@postgres:5432/withdrawals?sslmode=disable"
+    volumes:
+      - ./resources/migrations:/migrations
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: withdrawals-app
+    ports:
+      - "8080:8080"
+    environment:
+      - DATABASE_URL=postgres://postgres:postgres@postgres:5432/withdrawals?sslmode=disable
+      - PORT=8080
+      - AUTH_TOKEN=secret-token
+    volumes:
+      - ./resources:/app/resources:ro
+    depends_on:
+      migrations:
+        condition: service_completed_successfully
+
+volumes:
+  postgres_data:
